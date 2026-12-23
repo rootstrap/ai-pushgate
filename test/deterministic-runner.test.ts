@@ -566,6 +566,76 @@ test("runs built-in policies and makes warning versus blocking behavior explicit
   });
 });
 
+test("forbidden_paths lets through a path .gitignore explicitly re-includes", async () => {
+  await withTempDir(async (repoRoot) => {
+    await writeFile(
+      join(repoRoot, ".gitignore"),
+      [".env.*", "!.env.sample", "secrets/", ""].join("\n"),
+    );
+    const output = captureOutput();
+    const summary = await runChecks(
+      {
+        ...configWithTools([]),
+        policies: {
+          forbidden_paths: {
+            patterns: [".env", ".env.*", "secrets/**"],
+            mode: "blocking",
+            fail_fast: true,
+          },
+        },
+      },
+      {
+        changedFileResolution: {
+          ...changedFileResolution,
+          files: [
+            changedFile(".env.sample"),
+            changedFile(".env.production"),
+            changedFile("config/.env.sample"),
+            changedFile("secrets/key.txt"),
+          ],
+        },
+        repoRoot,
+        stdout: output.stream,
+      },
+    );
+
+    assert.equal(summary.results[0]?.status, "blocked", output.text());
+    assert.match(output.text(), /2 changed path\(s\) match forbidden patterns/);
+    assert.match(output.text(), /\.env\.production \(\.env\.\*\)/);
+    assert.match(output.text(), /secrets\/key\.txt/);
+    assert.doesNotMatch(output.text(), /\.env\.sample/);
+  });
+});
+
+test("forbidden_paths stays strict without a .gitignore, or when it does not re-include the path", async () => {
+  await withTempDir(async (repoRoot) => {
+    const config: PushgateConfig = {
+      ...configWithTools([]),
+      policies: {
+        forbidden_paths: {
+          patterns: [".env.*"],
+          mode: "blocking",
+          fail_fast: true,
+        },
+      },
+    };
+    const options = {
+      changedFileResolution: {
+        ...changedFileResolution,
+        files: [changedFile(".env.sample")],
+      },
+      repoRoot,
+    };
+
+    const withoutGitignore = await runChecks(config, options);
+    assert.equal(withoutGitignore.results[0]?.status, "blocked");
+
+    await writeFile(join(repoRoot, ".gitignore"), "node_modules/\n.env.*\n");
+    const withoutReinclude = await runChecks(config, options);
+    assert.equal(withoutReinclude.results[0]?.status, "blocked");
+  });
+});
+
 test("warning-mode built-in policy failures do not block", async () => {
   await withTempDir(async (repoRoot) => {
     const output = captureOutput();
@@ -759,6 +829,11 @@ async function runChecks(
     transcript:
       transcript ?? (stdout ? createDeterministicTranscript(stdout) : undefined),
   });
+}
+
+
+function changedFile(path: string): ChangedFile {
+  return { additions: 1, binary: false, deletions: 0, path, status: "added" };
 }
 
 function configWithTools(tools: ToolConfig[]): PushgateConfig {

@@ -1,3 +1,6 @@
+import { readFile } from "node:fs/promises";
+import { join } from "node:path";
+
 import type {
   BuiltInPoliciesConfig,
   GitleaksPluginConfig,
@@ -100,6 +103,7 @@ function buildBuiltInPolicyEntry(options: {
       const result = runBuiltInPolicies(
         options.policies,
         context.changedFileResolution.files,
+        { gitignore: await readRootGitignore(context.repoRoot) },
       )[0];
 
       if (!result) {
@@ -120,6 +124,21 @@ function buildBuiltInPolicyEntry(options: {
       };
     },
   };
+}
+
+/** The repository's root `.gitignore`, or `undefined` when it has none. */
+async function readRootGitignore(
+  repoRoot: string,
+): Promise<string | undefined> {
+  try {
+    return await readFile(join(repoRoot, ".gitignore"), "utf8");
+  } catch (error) {
+    if ((error as NodeJS.ErrnoException).code === "ENOENT") {
+      return undefined;
+    }
+
+    throw error;
+  }
 }
 
 function buildPluginEntries(config: PushgateConfig): DeterministicCheckPlanEntry[] {
