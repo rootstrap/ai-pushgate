@@ -142,7 +142,7 @@ commands. They run before plugins and configured tools.
 | Policy | Meaning |
 |---|---|
 | `diff_size` | Counts added plus deleted text lines in the normalized changed-file list. Binary diffs do not contribute. |
-| `forbidden_paths` | Matches gitignore-like patterns against live changed paths after `ignore_paths` filtering. Deleted files are ignored. |
+| `forbidden_paths` | Matches gitignore-like patterns against live changed paths after `ignore_paths` filtering. Deleted files are ignored. A path the repository's root `.gitignore` explicitly re-includes with a negation rule (for example `!.env.sample` after `.env.*`) is not forbidden, so a committed template does not need to be exempted by hand. Only an explicit re-include counts: paths `.gitignore` does not mention, or ignores, stay forbidden. Nested `.gitignore` files are not read. |
 
 Policy `mode` and `fail_fast` use the same blocking, warning, and fail-fast
 behavior as configured tools.

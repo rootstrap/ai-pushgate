@@ -27688,6 +27688,10 @@ function transcriptEventsForChangedFileGuardrail(decision) {
   ];
 }
 
+// src/runner/deterministic-plan.ts
+import { readFile as readFile4 } from "node:fs/promises";
+import { join as join4 } from "node:path";
+
 // src/runner/plugins/gitleaks.ts
 import { mkdtemp, readFile as readFile3, rm } from "node:fs/promises";
 import { tmpdir } from "node:os";
@@ -27844,14 +27848,14 @@ function numberValue(value) {
 // src/runner/policies.ts
 var import_ignore2 = __toESM(require_ignore(), 1);
 var FORBIDDEN_PATH_DETAIL_LIMIT = 5;
-function runBuiltInPolicies(policies, changedFiles) {
+function runBuiltInPolicies(policies, changedFiles, context = {}) {
   const results = [];
   if (policies.diff_size) {
     results.push(runDiffSizePolicy(policies.diff_size, changedFiles));
   }
   if (policies.forbidden_paths) {
     results.push(
-      runForbiddenPathsPolicy(policies.forbidden_paths, changedFiles)
+      runForbiddenPathsPolicy(policies.forbidden_paths, changedFiles, context)
     );
   }
   return results;
@@ -27875,10 +27879,11 @@ function runDiffSizePolicy(policy, changedFiles) {
     ].join(" ")
   );
 }
-function runForbiddenPathsPolicy(policy, changedFiles) {
+function runForbiddenPathsPolicy(policy, changedFiles, context) {
+  const gitignore = context.gitignore ? (0, import_ignore2.default)().add(context.gitignore) : void 0;
   const matches = selectLiveChangedFiles(changedFiles).flatMap((file2) => {
     const pattern = firstMatchingPattern(policy.patterns, file2.path);
-    return pattern ? [{ path: file2.path, pattern }] : [];
+    return pattern && !isReincluded(gitignore, file2.path) ? [{ path: file2.path, pattern }] : [];
   });
   if (matches.length === 0) {
     return {
@@ -27896,6 +27901,9 @@ function runForbiddenPathsPolicy(policy, changedFiles) {
       "or update policies.forbidden_paths.patterns if this is intentional"
     ].join(" ")
   );
+}
+function isReincluded(gitignore, path) {
+  return gitignore?.test(path).unignored === true;
 }
 function firstMatchingPattern(patterns, path) {
   return patterns.find((pattern) => (0, import_ignore2.default)().add(pattern).ignores(path));
@@ -27995,7 +28003,8 @@ function buildBuiltInPolicyEntry(options) {
     async run(context) {
       const result = runBuiltInPolicies(
         options.policies,
-        context.changedFileResolution.files
+        context.changedFileResolution.files,
+        { gitignore: await readRootGitignore(context.repoRoot) }
       )[0];
       if (!result) {
         throw new Error(
@@ -28012,6 +28021,16 @@ function buildBuiltInPolicyEntry(options) {
       };
     }
   };
+}
+async function readRootGitignore(repoRoot) {
+  try {
+    return await readFile4(join4(repoRoot, ".gitignore"), "utf8");
+  } catch (error51) {
+    if (error51.code === "ENOENT") {
+      return void 0;
+    }
+    throw error51;
+  }
 }
 function buildPluginEntries(config2) {
   const entries = [];
