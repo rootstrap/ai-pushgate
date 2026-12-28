@@ -27,6 +27,18 @@ interface ForbiddenPathMatch {
 
 const FORBIDDEN_PATH_DETAIL_LIMIT = 5;
 
+/** Repo facts the built-in policies read besides the changed files. */
+export interface BuiltInPolicyContext {
+  /**
+   * Contents of the repository's root `.gitignore`, when it has one.
+   *
+   * `forbidden_paths` honors its explicit re-includes: a path the team
+   * un-ignored on purpose (`!.env.sample`) is not forbidden even when a
+   * forbidden pattern (`.env.*`) also matches it.
+   */
+  gitignore?: string;
+}
+
 export function countBuiltInPolicies(
   policies: BuiltInPoliciesConfig,
 ): number {
@@ -39,6 +51,7 @@ export function countBuiltInPolicies(
 export function runBuiltInPolicies(
   policies: BuiltInPoliciesConfig,
   changedFiles: readonly ChangedFile[],
+  context: BuiltInPolicyContext = {},
 ): BuiltInPolicyResult[] {
   const results: BuiltInPolicyResult[] = [];
 
@@ -48,7 +61,7 @@ export function runBuiltInPolicies(
 
   if (policies.forbidden_paths) {
     results.push(
-      runForbiddenPathsPolicy(policies.forbidden_paths, changedFiles),
+      runForbiddenPathsPolicy(policies.forbidden_paths, changedFiles, context),
     );
   }
 
@@ -83,12 +96,18 @@ function runDiffSizePolicy(
 function runForbiddenPathsPolicy(
   policy: ForbiddenPathsPolicyConfig,
   changedFiles: readonly ChangedFile[],
+  context: BuiltInPolicyContext,
 ): BuiltInPolicyResult {
+  const gitignore = context.gitignore
+    ? ignore().add(context.gitignore)
+    : undefined;
   const matches = selectLiveChangedFiles(changedFiles)
     .flatMap((file) => {
       const pattern = firstMatchingPattern(policy.patterns, file.path);
 
-      return pattern ? [{ path: file.path, pattern }] : [];
+      return pattern && !isReincluded(gitignore, file.path)
+        ? [{ path: file.path, pattern }]
+        : [];
     });
 
   if (matches.length === 0) {
@@ -108,6 +127,18 @@ function runForbiddenPathsPolicy(
       "or update policies.forbidden_paths.patterns if this is intentional",
     ].join(" "),
   );
+}
+
+/**
+ * Whether `.gitignore` re-includes the path with a negation rule such as
+ * `!.env.sample`. Only an explicit re-include counts: a path the file does
+ * not mention stays forbidden, and so does one it ignores.
+ */
+function isReincluded(
+  gitignore: ReturnType<typeof ignore> | undefined,
+  path: string,
+): boolean {
+  return gitignore?.test(path).unignored === true;
 }
 
 function firstMatchingPattern(
