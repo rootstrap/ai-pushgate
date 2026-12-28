@@ -1,5 +1,13 @@
 # Changelog
 
+## [3.6.0](https://github.com/rootstrap/ai-pushgate/compare/v3.5.0...v3.6.0) (2026-12-28)
+
+
+### Features
+
+* **policies:** forbidden_paths honors .gitignore re-includes ([5f63967](https://github.com/rootstrap/ai-pushgate/commit/5f6396793e87114ce7747a1fae85c0332c91fddd))
+* **policies:** forbidden_paths honors .gitignore re-includes ([92f4e5e](https://github.com/rootstrap/ai-pushgate/commit/92f4e5ef7b6e6303dd2b876a13798bcc64a000f7))
+
 ## [3.5.0](https://github.com/rootstrap/ai-pushgate/compare/v3.4.0...v3.5.0) (2026-06-23)
 
 
